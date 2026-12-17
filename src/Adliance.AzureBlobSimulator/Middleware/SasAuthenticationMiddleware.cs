@@ -1,4 +1,3 @@
-using System.Web;
 using Adliance.AzureBlobSimulator.Services;
 
 namespace Adliance.AzureBlobSimulator.Middleware;
@@ -10,14 +9,11 @@ public class SasAuthenticationMiddleware(RequestDelegate next, SasValidatorServi
         // Validate SAS token if present
         if (context.Request.Query.ContainsKey("sig"))
         {
-            var path = HttpUtility.UrlDecode(context.Request.Path.Value);
-            var pathSegments = path?.Split('/', StringSplitOptions.RemoveEmptyEntries);
-
-            if (pathSegments is { Length: >= 1 })
+            // the first segment is the account, save it in HttpContext
+            var account = RequestPaths.RemoveAccountSegment(context.Request);
+            if (account != null)
             {
-                var account = pathSegments[0]; // the first segment is the account
-                context.Items["account"] = account; // save it in HttpContext
-                context.Request.Path = "/" + string.Join('/', pathSegments.Skip(1)); // remove account from the path
+                context.Items["account"] = account;
             }
 
             var result = validator.Validate(context.Request);

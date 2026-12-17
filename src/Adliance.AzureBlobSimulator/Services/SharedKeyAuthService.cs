@@ -47,11 +47,7 @@ public class SharedKeyAuthService(ILogger<SharedKeyAuthService> logger, IOptions
 
         if (providedSignature == expectedSignature)
         {
-            var pathSegments = request.Path.Value?.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (pathSegments is { Length: >= 1 } && pathSegments[0].Equals(accountName))
-            {
-                request.Path = "/" + string.Join('/', pathSegments.Skip(1)); // remove account from path
-            }
+            RequestPaths.RemoveAccountSegment(request, accountName);
             logger.LogDebug("SharedKey validated successfully for account \"{AccountName}\".", accountName);
             return true;
         }
@@ -114,7 +110,10 @@ public class SharedKeyAuthService(ILogger<SharedKeyAuthService> logger, IOptions
 
     private static string BuildCanonicalizedResource(HttpRequest request, string accountName)
     {
-        var resource = $"/{accountName}{request.Path}";
+        // The spec requires the path "encoded exactly as it is in the URI", but request.Path is already decoded
+        // (e.g. "%2C" becomes ","), so we take the path from the raw request target instead. Re-encoding the
+        // decoded path is not an option, because clients differ in what they encode (e.g. "$logs" vs. "%24logs").
+        var resource = $"/{accountName}{RequestPaths.GetEncodedPath(request)}";
 
         if (!request.QueryString.HasValue)
         {
@@ -126,7 +125,7 @@ public class SharedKeyAuthService(ILogger<SharedKeyAuthService> logger, IOptions
         foreach (var param in request.Query)
         {
             var key = param.Key.ToLowerInvariant();
-            var value = string.Join(",", param.Value.ToArray());
+            var value = string.Join(",", param.Value.Order(StringComparer.Ordinal));
             queryParams[key] = value;
         }
 
